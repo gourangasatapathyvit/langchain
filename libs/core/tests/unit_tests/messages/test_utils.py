@@ -1711,6 +1711,47 @@ def test_count_tokens_approximately_usage_metadata_scaling_floor_at_one() -> Non
     assert scaled == unscaled
 
 
+@pytest.mark.parametrize("untagged_first", [True, False])
+def test_count_tokens_approximately_usage_metadata_scaling_no_provider(
+    *, untagged_first: bool
+) -> None:
+    # An AI message without a provider (e.g. written by hand) is skipped, wherever
+    # it is: it doesn't turn the scaling off.
+    tagged = AIMessage(
+        "text",
+        response_metadata={"model_provider": "openai"},
+        usage_metadata={"input_tokens": 0, "output_tokens": 0, "total_tokens": 200},
+    )
+    untagged = AIMessage("text")
+    first, second = (untagged, tagged) if untagged_first else (tagged, untagged)
+    messages = [HumanMessage("text"), first, HumanMessage("text"), second]
+
+    unscaled = count_tokens_approximately(messages)
+    scaled = count_tokens_approximately(messages, use_usage_metadata_scaling=True)
+    assert scaled > unscaled
+
+
+def test_count_tokens_approximately_usage_metadata_scaling_no_provider_usage() -> None:
+    messages = [
+        HumanMessage("text"),
+        AIMessage(
+            "text",
+            response_metadata={"model_provider": "openai"},
+            usage_metadata={"input_tokens": 0, "output_tokens": 0, "total_tokens": 1},
+        ),
+        HumanMessage("text"),
+        # its usage can't be checked against the provider either: not used to scale
+        AIMessage(
+            "text",
+            usage_metadata={"input_tokens": 0, "output_tokens": 0, "total_tokens": 999},
+        ),
+    ]
+
+    unscaled = count_tokens_approximately(messages)
+    scaled = count_tokens_approximately(messages, use_usage_metadata_scaling=True)
+    assert scaled == unscaled
+
+
 def test_get_buffer_string_with_structured_content() -> None:
     """Test get_buffer_string with structured content in messages."""
     messages = [

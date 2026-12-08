@@ -2337,10 +2337,11 @@ def count_tokens_approximately(
         count_name: Whether to include message names in the count.
         tokens_per_image: Fixed token cost per image (default: 85, aligned with
             OpenAI's low-resolution image token cost).
-        use_usage_metadata_scaling: If True, and all AI messages have consistent
-            `response_metadata['model_provider']`, scale the approximate token count
-            using the **most recent** AI message that has
-            `usage_metadata['total_tokens']`. The scaling factor is:
+        use_usage_metadata_scaling: If True, and all AI messages that have a
+            `response_metadata['model_provider']` have the same one, scale the
+            approximate token count using the **most recent** of those AI messages
+            that has `usage_metadata['total_tokens']`. AI messages without a
+            `model_provider` are skipped. The scaling factor is:
             `AI_total_tokens / approx_tokens_up_to_that_AI_message`
         tools: List of tools to include in the token count. Each tool can be a
             `BaseTool` instance, a dict representing a tool schema, or a plain
@@ -2454,16 +2455,19 @@ def count_tokens_approximately(
 
         if use_usage_metadata_scaling and isinstance(message, AIMessage):
             model_provider = message.response_metadata.get("model_provider")
-            if ai_model_provider is None:
-                ai_model_provider = model_provider
-            elif model_provider != ai_model_provider:
-                invalid_model_provider = True
+            # An AI message without a provider (e.g. written by hand) can't be
+            # checked against the others, so it takes no part in the scaling.
+            if model_provider is not None:
+                if ai_model_provider is None:
+                    ai_model_provider = model_provider
+                elif model_provider != ai_model_provider:
+                    invalid_model_provider = True
 
-            if message.usage_metadata and isinstance(
-                (total_tokens := message.usage_metadata.get("total_tokens")), int
-            ):
-                last_ai_total_tokens = total_tokens
-                approx_at_last_ai = token_count
+                if message.usage_metadata and isinstance(
+                    (total_tokens := message.usage_metadata.get("total_tokens")), int
+                ):
+                    last_ai_total_tokens = total_tokens
+                    approx_at_last_ai = token_count
 
     if (
         use_usage_metadata_scaling
